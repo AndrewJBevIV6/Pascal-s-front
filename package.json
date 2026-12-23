@@ -1,0 +1,9 @@
+{
+  "name": "pascals-front",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pascal's Front: a territory party game on Pascal's plane, with four solitaires",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "sim": "node test/sim.js" },
+  "engines": { "node": ">=18" }
+}

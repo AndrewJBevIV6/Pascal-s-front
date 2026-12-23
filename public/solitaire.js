@@ -1,0 +1,59 @@
+// Four solitaires on the explicit and recursive identities of Pascal's plane. They run in the page alone, with no account.
+(function () {
+  const h = (tag, at, ...kids) => { const e = document.createElement(tag); for (const k in at || {}) { const v = at[k]; if (v == null || v === false) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'class') e.className = v; else if (k === 'html') e.innerHTML = v; else e.setAttribute(k, v === true ? '' : v); } kids.flat(9).forEach(c => { if (c != null && c !== false) e.append(c); }); return e; };
+  const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1)), shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(0, i);[a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const best = (key, v) => { try { const k = 'pf-best-' + key, old = +localStorage.getItem(k) || 0; if (v != null && (!old || v < old)) localStorage.setItem(k, v); return +localStorage.getItem(k) || 0; } catch (e) { return 0; } };
+
+  // 1. Cancellation: the explicit form
+  function cancellation(host) { const stage = h('div', {}), info = h('div', { class: 'dim small' }); let cur = null;
+    const deal = () => { const n = rnd(8, 20), k = rnd(3, Math.min(8, Math.floor(n / 2))); info.textContent = 'Best time so far: ' + (best('cancel') ? (best('cancel') / 1000).toFixed(1) + ' s' : 'none yet') + '.'; if (cur) cur.stop(); cur = Cancellation(stage, { n, k, seconds: 0, onDone: (l, ms) => { best('cancel', ms); info.textContent = 'Done in ' + (ms / 1000).toFixed(1) + ' s. Best: ' + (best('cancel') / 1000).toFixed(1) + ' s.'; } }); };
+    host.replaceChildren(h('p', { class: 'sol-how', html: 'A binomial coefficient in explicit form is a product over a product. Strike each prime below the bar against the same prime above it; when nothing is left below, what is left above is the coefficient. This is the round behind an explicit strike in the game.' }), stage, info, h('div', { class: 'row' }, h('button', { class: 'primary', onclick: deal }, 'Deal another'))); deal(); }
+
+  // 2. Tableau: the recursion, with a deck of cards, modulo 13
+  function tableau(host) { const ROWS = 6, SUITS = ['♠', '♥', '♦', '♣'], RN = ['K', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q']; let deck, hand, slots, pick, discards, msg;
+    const idx = (r, c) => r * (r + 1) / 2 + c, edge = (r, c) => c === 0 || c === r;
+    const open = (r, c) => !slots[idx(r, c)] && (r === 0 || (edge(r, c) ? !!slots[idx(r - 1, c === 0 ? 0 : r - 1)] : !!slots[idx(r - 1, c - 1)] && !!slots[idx(r - 1, c)]));
+    const need = (r, c) => edge(r, c) ? null : (slots[idx(r - 1, c - 1)].v + slots[idx(r - 1, c)].v) % 13;
+    const fits = (card, r, c) => open(r, c) && (edge(r, c) || need(r, c) === card.v);
+    const anyMove = () => hand.some(cd => { for (let r = 0; r < ROWS; r++) for (let c = 0; c <= r; c++) if (fits(cd, r, c)) return true; return false; });
+    const deal = () => { deck = shuffle(Array.from({ length: 52 }, (_, i) => ({ v: i % 13, s: SUITS[Math.floor(i / 13)] }))); hand = deck.splice(0, 5); slots = []; pick = -1; discards = 8; msg = ''; draw(); };
+    const cardEl = (cd, cls, on) => h('button', { class: 'pcard ' + (cls || '') + (cd && (cd.s === '♥' || cd.s === '♦') ? ' red' : ''), onclick: on }, cd ? [h('b', {}, RN[cd.v]), h('span', {}, cd.s)] : null);
+    function draw() { const filled = slots.filter(Boolean).length, won = filled === ROWS * (ROWS + 1) / 2, stuck = !won && !anyMove() && (discards === 0 || !hand.length);
+      const tri = h('div', { class: 'tableau' }, Array.from({ length: ROWS }, (_, r) => h('div', { class: 'trow' }, Array.from({ length: r + 1 }, (_, c) => { const s = slots[idx(r, c)]; if (s) return cardEl(s, 'laid'); const op = open(r, c), ok = op && pick >= 0 && fits(hand[pick], r, c);
+        return h('button', { class: 'pcard slot' + (op ? ' open' : '') + (ok ? ' ok' : '') + (edge(r, c) ? ' free' : ''), onclick: () => { if (!op) return; if (pick < 0) { msg = edge(r, c) ? 'An edge place takes any card.' : 'This place needs ' + RN[slots[idx(r - 1, c - 1)].v] + ' + ' + RN[slots[idx(r - 1, c)].v] + ', which is ' + RN[need(r, c)] + ' modulo 13.'; return draw(); } if (!fits(hand[pick], r, c)) { msg = 'That card is not the sum of the two it would rest on.'; return draw(); } slots[idx(r, c)] = hand[pick]; hand.splice(pick, 1); if (deck.length) hand.push(deck.shift()); pick = -1; msg = ''; draw(); } }, op && !edge(r, c) ? h('span', { class: 'needs' }, '?') : null); }))));
+      host.replaceChildren(h('p', { class: 'sol-how', html: 'Build the triangle from the top. A card may be laid only where it is the <b>sum of the two cards it rests on</b>, counted modulo 13 (ace 1, jack 11, queen 12, king 0). The places along the two edges rest on one card and take anything, and what you put there decides what the inside will ask for. There are only four of each rank.' }), tri,
+        h('div', { class: 'imprint' }, 'your hand (' + deck.length + ' in the stock)'), h('div', { class: 'hand' }, hand.map((cd, i) => cardEl(cd, i === pick ? 'pick' : '', () => { pick = pick === i ? -1 : i; msg = ''; draw(); }))),
+        h('div', { class: 'row wrap' }, h('button', { disabled: pick < 0 || discards === 0 || !deck.length, onclick: () => { hand.splice(pick, 1); hand.push(deck.shift()); discards--; pick = -1; draw(); } }, 'Discard the picked card (' + discards + ' left)'), h('button', { onclick: deal }, 'Deal again')),
+        h('div', { class: 'sol-msg' + (won ? ' won' : '') }, won ? 'The triangle is whole.' : stuck ? 'No card fits and nothing can be discarded: ' + filled + ' of 21 laid.' : msg)); }
+    deal(); }
+
+  // 3. Differences: the recursion run backward, down to the Newton basis
+  function differences(host) { let a, f, rows, d, done, next;
+    const deal = () => { d = rnd(2, 3); a = [rnd(0, 9)]; for (let k = 1; k <= d; k++) a.push(k === d ? rnd(1, 3) * (Math.random() < 0.25 ? -1 : 1) : rnd(-3, 4)); f = Array.from({ length: 7 }, (_, n) => a.reduce((s, ak, k) => s + ak * PF.binom(n, k), 0)); rows = [f.slice(0, 6)]; for (let r = 1; r <= d; r++) rows.push(rows[r - 1].slice(1).map((v, i) => v - rows[r - 1][i])); done = rows.map((row, r) => row.map(() => r === 0)); next = false; draw(); };
+    const term = (ak, k, first) => (ak < 0 ? ' − ' : first ? '' : ' + ') + (Math.abs(ak) === 1 && k > 0 ? '' : Math.abs(ak) + ' ') + (k === 0 ? '' : '<span class="cn-binom"><span>n</span><span>' + k + '</span></span>');
+    function draw() { const all = done.every(r => r.every(Boolean));
+      const grid = h('div', { class: 'diffs' }, rows.map((row, r) => h('div', { class: 'drow' }, h('span', { class: 'dlab', html: r === 0 ? 'f' : 'Δ<sup>' + (r > 1 ? r : '') + '</sup>f' }), row.map((v, i) => done[r][i] ? h('span', { class: 'dcell' + (i === 0 && all ? ' edge' : '') }, String(v).replace('-', '−')) : h('input', { class: 'dcell', inputmode: 'numeric', 'aria-label': 'difference', onchange: e => { const t = e.target.value.trim().replace('−', '-'); if (t === '') return; if (+t === v) { done[r][i] = true; draw(); } else { e.target.classList.add('no'); setTimeout(() => e.target.classList.remove('no'), 350); } } })))));
+      host.replaceChildren(h('p', { class: 'sol-how', html: 'The top row is a sequence f(0), f(1), … Under each neighboring pair write the right one less the left one, every row aligned at the left. Keep going until a row is constant. The aligned left edge is then the sequence written in the Newton basis.' }), grid,
+        all ? h('div', { class: 'sol-msg won', html: 'The left edge reads ' + rows.map(r => String(r[0]).replace('-', '−')).join(', ') + ':&nbsp; f(n) = ' + a.map((ak, k) => ak === 0 ? '' : term(ak, k, a.slice(0, k).every(x => x === 0))).join('') }) : h('div', { class: 'dim small' }, 'A right entry locks in; a wrong one shakes.'),
+        all ? h('div', { class: 'row' }, h('span', {}, 'So f(6) ='), next ? h('b', {}, String(f[6]).replace('-', '−') + '  ✓') : h('input', { class: 'dcell', inputmode: 'numeric', onchange: e => { if (+e.target.value.trim().replace('−', '-') === f[6]) { next = true; draw(); } else { e.target.classList.add('no'); setTimeout(() => e.target.classList.remove('no'), 350); } } })) : null,
+        h('div', { class: 'row' }, h('button', { class: next ? 'primary' : '', onclick: deal }, 'Deal another'))); const first = host.querySelector('input'); if (first && document.activeElement === document.body) first.focus({ preventScroll: true }); }
+    deal(); }
+
+  // 4. Splitting: the polynomial coefficient as a product of binomials along a dyadic tree
+  function splitting(host) { let N, target, T, hist, msg;
+    const deal = () => { N = rnd(8, 12); for (;;) { const x = rnd(2, N - 4), y = rnd(2, N - x - 2), z = N - x - y; if (z >= 2) { target = [x, y, z].sort((p, q) => q - p); break; } } T = PF.binom(N, target[0]) * PF.binom(N - target[0], target[1]); hist = [{ piles: [N], prod: 1, said: '' }]; msg = ''; draw(); };
+    function draw() { const cur = hist[hist.length - 1], won = cur.piles.length === 3 && cur.prod === T;
+      const piles = h('div', { class: 'piles' }, cur.piles.map((sz, pi) => h('div', { class: 'pile' }, h('span', { class: 'psize' }, sz), Array.from({ length: sz }, (_, i) => [h('span', { class: 'tok' }), i < sz - 1 ? h('button', { class: 'cut', 'aria-label': 'cut after ' + (i + 1), disabled: won || cur.piles.length >= 3, onclick: () => { const a = i + 1, b = sz - a, np = cur.piles.slice(); np.splice(pi, 1, a, b); hist.push({ piles: np, prod: cur.prod * PF.binom(sz, a), said: '<span class="cn-binom"><span>' + sz + '</span><span>' + a + '</span></span> = ' + PF.binom(sz, a) }); msg = ''; draw(); } }) : null]))));
+      const three = cur.piles.length === 3;
+      host.replaceChildren(h('p', { class: 'sol-how', html: 'Cut the pile into <b>three</b> piles, one cut at a time, by tapping a gap between tokens. A cut of a pile of <i>n</i> into <i>k</i> and <i>n − k</i> multiplies your product by <i>n</i> choose <i>k</i>. Land exactly on the target.' }),
+        h('div', { class: 'target' }, h('span', { class: 'imprint' }, 'target'), h('b', {}, T.toLocaleString('en-US')), h('span', { class: 'imprint' }, 'your product'), h('b', { class: won ? 'ok' : three ? 'bad' : '' }, cur.prod.toLocaleString('en-US'))), piles,
+        h('div', { class: 'dim small', html: hist.slice(1).map(x => x.said).join(' &nbsp;×&nbsp; ') || 'No cut yet.' }),
+        h('div', { class: 'sol-msg' + (won ? ' won' : ''), html: won ? 'There it is: ' + N + '! over ' + target.map(x => x + '!').join(' ') + ' = ' + T.toLocaleString('en-US') + ', in ' + (hist.length - 1 + (hist.undos || 0)) + ' cuts counting the ones you took back. Cut in the other order and the product is the same: the middle factorial cancels.' : three ? 'Three piles, but not the target. Take a cut back.' : msg }),
+        h('div', { class: 'row' }, h('button', { disabled: hist.length < 2 || won, onclick: () => { hist.undos = (hist.undos || 0) + 1; const u = hist.undos; hist.pop(); hist.undos = u; draw(); } }, 'Take back a cut'), h('button', { class: won ? 'primary' : '', onclick: deal }, 'Deal another'))); }
+    deal(); }
+
+  const GAMES = [['Cancellation', 'explicit', cancellation], ['Tableau', 'recursive', tableau], ['Differences', 'recursion, backward', differences], ['Splitting', 'polynomial', splitting]];
+  window.Solitaire = { mount(app, back) { let cur = 0; const body = h('div', { class: 'card sol' }), tabs = h('div', { class: 'tabs soltabs' });
+    const show = i => { cur = i; tabs.replaceChildren(...GAMES.map((g, j) => h('button', { class: j === cur ? 'on' : '', onclick: () => show(j) }, g[0], h('small', {}, g[1])))); GAMES[i][2](body); };
+    app.replaceChildren(h('div', { class: 'page' }, h('div', { class: 'row' }, h('button', { class: 'link', onclick: back }, '← Back'), h('h2', { class: 'grow' }, 'Solitaires')), tabs, body)); show(0); } };
+})();
